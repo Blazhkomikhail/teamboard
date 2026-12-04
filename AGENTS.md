@@ -36,3 +36,27 @@ Retain qualifying friction even if it is later fixed or worked around; record th
 Before the final response, run one reporting pass. If candidates remain, run `npx --no-install next internal agent-feedback-instructions` once from the directory whose `package.json` declares `next` without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
 
 <!-- END:nextjs-agent-feedback -->
+
+# TeamBoard
+
+Learning project: a small team SaaS (workspaces, boards, tasks) built with Next.js + Supabase.
+
+## Stack
+- Next.js 16 (App Router, no `src` folder), React, TypeScript
+- Tailwind + shadcn/ui (Radix)
+- Supabase: Postgres, Auth, Storage, Realtime; client via `@supabase/ssr`
+- Local dev: `npm run supastart` / `npm run supastop` (requires Docker)
+
+## Rules
+- Schema changes only through migration files in `supabase/migrations`.
+- Client code uses only the anon key and relies on RLS.
+- The service-role key lives only on the server and is used only for webhooks. Never in client code, never in git.
+- On the server, verify the user with `getUser()`; never trust data coming from the client.
+- Never disable RLS on any table.
+- Secrets go in `.env.local`, which is gitignored.
+- Before writing code: give a short plan and wait for approval. Keep steps small, one commit per step.
+- Next.js and Supabase APIs change: when unsure, check the current documentation instead of relying on memory.
+
+## Commands
+- `npm run dev`: start the app
+- `npm run lint` and `npx tsc --noEmit`: run before every commit
