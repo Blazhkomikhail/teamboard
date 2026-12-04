@@ -51,7 +51,7 @@ Learning project: a small team SaaS (workspaces, boards, tasks) built with Next.
 - Schema changes only through migration files in `supabase/migrations`.
 - Client code uses only the anon key and relies on RLS.
 - The service-role key lives only on the server and is used only for webhooks. Never in client code, never in git.
-- On the server, verify the user with `getUser()`; never trust data coming from the client.
+- On the server, protect pages and data with `getClaims()`; use `getUser()` only when fresh user data from the Auth server is needed. Never trust `getSession()` or data coming from the client.
 - Never disable RLS on any table.
 - Secrets go in `.env.local`, which is gitignored.
 - Before writing code: give a short plan and wait for approval. Keep steps small, one commit per step.
