@@ -56,6 +56,7 @@ Learning project: a small team SaaS (workspaces, boards, tasks) built with Next.
 - Secrets go in `.env.local`, which is gitignored.
 - Before writing code: give a short plan and wait for approval. Keep steps small, one commit per step.
 - Next.js and Supabase APIs change: when unsure, check the current documentation instead of relying on memory.
+- Cache Components is enabled: any access to request data (`cookies()`, `headers()`, Supabase `createClient()` on the server) must happen inside a `<Suspense>` boundary. Run `npm run build` before pushing.
 
 ## Commands
 - `npm run dev`: start the app
