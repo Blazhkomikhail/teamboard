@@ -23,7 +23,27 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "profiles": {
+            "invitations": {
+                  Row: {
+                    "accepted_at": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string,"role": string,"token": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"id"?: string,"invited_by"?: string,"role": string,"token"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"id"?: string,"invited_by"?: string,"role"?: string,"token"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invitations_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"profiles": {
                   Row: {
                     "avatar_url": string | null,"created_at": string,"display_name": string | null,"id": string
                   }
@@ -50,6 +70,12 @@ export type Database = {
                   }
                   Relationships: [
                     {
+      foreignKeyName: "workspace_members_user_id_profiles_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "workspace_members_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -77,7 +103,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "create_workspace":
+            "accept_invitation":
+{ Args: { "_token": string }; Returns: string
+                           },
+"create_workspace":
 { Args: { "_name": string }; Returns: string
                            },
 "has_workspace_role":
@@ -85,6 +114,9 @@ isOneToOne: false
                            },
 "is_workspace_member":
 { Args: { "_workspace_id": string }; Returns: boolean
+                           },
+"shares_workspace_with":
+{ Args: { "_user_id": string }; Returns: boolean
                            }
           }
           Enums: {
