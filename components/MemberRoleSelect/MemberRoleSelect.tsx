@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic } from "react";
+import { useState, useTransition } from "react";
 import { changeMemberRole } from "@/app/w/[workspaceId]/actions";
 
 export function MemberRoleSelect({
@@ -12,26 +12,49 @@ export function MemberRoleSelect({
   userId: string;
   role: string;
 }) {
-  const [optimisticRole, setOptimisticRole] = useOptimistic(role);
+  const [value, setValue] = useState(role);
+  const [syncedRole, setSyncedRole] = useState(role);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
 
-  async function action(formData: FormData) {
-    setOptimisticRole(String(formData.get("role")));
-    await changeMemberRole(formData);
+  // Follow the server value whenever the prop actually changes.
+  if (role !== syncedRole) {
+    setSyncedRole(role);
+    setValue(role);
+  }
+
+  function onChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const next = e.target.value;
+    const previous = value;
+    setValue(next);
+    setError(null);
+
+    const formData = new FormData();
+    formData.set("workspaceId", workspaceId);
+    formData.set("userId", userId);
+    formData.set("role", next);
+
+    startTransition(async () => {
+      const result = await changeMemberRole(formData);
+      if (result.error) {
+        setValue(previous);
+        setError(result.error);
+      }
+    });
   }
 
   return (
-    <form action={action}>
-      <input type="hidden" name="workspaceId" value={workspaceId} />
-      <input type="hidden" name="userId" value={userId} />
+    <div className="flex flex-col gap-1">
       <select
-        name="role"
-        value={optimisticRole}
-        onChange={(e) => e.currentTarget.form?.requestSubmit()}
+        value={value}
+        onChange={onChange}
+        disabled={pending}
         className="rounded-md border bg-background px-2 py-1 text-xs"
       >
         <option value="member">Member</option>
         <option value="admin">Admin</option>
       </select>
-    </form>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
   );
 }

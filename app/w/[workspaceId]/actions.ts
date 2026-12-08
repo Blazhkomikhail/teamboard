@@ -55,7 +55,7 @@ export async function revokeInvitation(formData: FormData) {
   revalidatePath(`/w/${workspaceId}`);
 }
 
-export async function changeMemberRole(formData: FormData) {
+export async function changeMemberRole(formData: FormData ): Promise<{ error?: string }> {
   const parsed = memberKeys
     .extend({ role: z.enum(["admin", "member"]) })
     .safeParse({
@@ -63,17 +63,21 @@ export async function changeMemberRole(formData: FormData) {
       userId: formData.get("userId"),
       role: formData.get("role"),
     });
-  if (!parsed.success) return;
+  if (!parsed.success) return { error: "Invalid input" };
   const { workspaceId, userId, role } = parsed.data;
 
   const supabase = await createClient();
-  await supabase
+  const { data, error } = await supabase
     .from("workspace_members")
     .update({ role })
     .eq("workspace_id", workspaceId)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .select("user_id");
+
+  if (error || !data?.length) return { error: "Could not change the role" };
 
   revalidatePath(`/w/${workspaceId}`);
+  return {};
 }
 
 export async function removeMember(formData: FormData) {
