@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { InviteForm } from "@/components/InviteForm";
 import { CopyInviteLink } from "@/components/CopyInviteLink";
 import { createClient } from "@/lib/supabase/server";
-import { revokeInvitation } from "./actions";
+import { leaveWorkspace, removeMember, revokeInvitation } from "./actions";
+import { MemberRoleSelect } from "@/components/MemberRoleSelect";
 
 async function PendingInvitations({ workspaceId }: { workspaceId: string }) {
   const supabase = await createClient();
@@ -86,14 +87,47 @@ async function WorkspaceContent({ params }: { params: Promise<{ workspaceId: str
         <h2 className="text-lg font-medium">Members ({members?.length ?? 0})</h2>
         <ul className="flex flex-col gap-2">
           {members?.map((m) => {
+            const isMe = m.user_id === userId;
+            const canChangeRole = myRole === "owner" && m.role !== "owner";
+            const canRemove =
+              !isMe &&
+              m.role !== "owner" &&
+              (myRole === "owner" || (myRole === "admin" && m.role === "member"));
+            const canLeave = isMe && m.role !== "owner";
             const profile = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
 
             return (
-            <li key={m.user_id} className="flex items-center justify-between rounded-lg border p-3 text-sm">
-              <span>{profile?.display_name ?? "Unknown"}</span>
-              <span className="text-xs uppercase text-muted-foreground">{m.role}</span>
-            </li>
-          )})}
+              <li
+                key={m.user_id}
+                className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+              >
+                <span>
+                  {profile?.display_name ?? "Unknown"}
+                  {isMe && " (you)"}
+                </span>
+                <div className="flex items-center gap-2">
+                  {canChangeRole ? (
+                    <MemberRoleSelect workspaceId={workspaceId} userId={m.user_id} role={m.role} />
+                  ) : (
+                    <span className="text-xs uppercase text-muted-foreground">{m.role}</span>
+                  )}
+                  {canRemove && (
+                    <form action={removeMember}>
+                      <input type="hidden" name="workspaceId" value={workspaceId} />
+                      <input type="hidden" name="userId" value={m.user_id} />
+                      <Button type="submit" variant="ghost" size="sm">Remove</Button>
+                    </form>
+                  )}
+                  {canLeave && (
+                    <form action={leaveWorkspace}>
+                      <input type="hidden" name="workspaceId" value={workspaceId} />
+                      <Button type="submit" variant="ghost" size="sm">Leave</Button>
+                    </form>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </section>
 

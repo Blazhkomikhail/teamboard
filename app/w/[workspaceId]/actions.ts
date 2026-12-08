@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -10,6 +11,11 @@ const inviteSchema = z.object({
   workspaceId: z.string().uuid(),
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
   role: z.enum(["admin", "member"]),
+});
+
+const memberKeys = z.object({
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
 });
 
 export async function createInvitation(
@@ -47,4 +53,61 @@ export async function revokeInvitation(formData: FormData) {
   await supabase.from("invitations").delete().eq("id", id);
 
   revalidatePath(`/w/${workspaceId}`);
+}
+
+export async function changeMemberRole(formData: FormData) {
+  const parsed = memberKeys
+    .extend({ role: z.enum(["admin", "member"]) })
+    .safeParse({
+      workspaceId: formData.get("workspaceId"),
+      userId: formData.get("userId"),
+      role: formData.get("role"),
+    });
+  if (!parsed.success) return;
+  const { workspaceId, userId, role } = parsed.data;
+
+  const supabase = await createClient();
+  await supabase
+    .from("workspace_members")
+    .update({ role })
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", userId);
+
+  revalidatePath(`/w/${workspaceId}`);
+}
+
+export async function removeMember(formData: FormData) {
+  const parsed = memberKeys.safeParse({
+    workspaceId: formData.get("workspaceId"),
+    userId: formData.get("userId"),
+  });
+  if (!parsed.success) return;
+  const { workspaceId, userId } = parsed.data;
+
+  const supabase = await createClient();
+  await supabase
+    .from("workspace_members")
+    .delete()
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", userId);
+
+  revalidatePath(`/w/${workspaceId}`);
+}
+
+export async function leaveWorkspace(formData: FormData) {
+  const parsed = z.string().uuid().safeParse(formData.get("workspaceId"));
+  if (!parsed.success) return;
+
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
+  if (!userId) redirect("/login");
+
+  await supabase
+    .from("workspace_members")
+    .delete()
+    .eq("workspace_id", parsed.data)
+    .eq("user_id", userId);
+
+  redirect("/dashboard");
 }
