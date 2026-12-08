@@ -23,7 +23,27 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "invitations": {
+            "boards": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"name": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "boards_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invitations": {
                   Row: {
                     "accepted_at": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string,"role": string,"token": string,"workspace_id": string
                   }
@@ -56,6 +76,32 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"tasks": {
+                  Row: {
+                    "assignee_id": string | null,"board_id": string,"created_at": string,"created_by": string | null,"description": string,"due_date": string | null,"id": string,"position": number,"status": string,"title": string,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assignee_id"?: string | null,"board_id": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_date"?: string | null,"id"?: string,"position"?: number,"status"?: string,"title": string,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "assignee_id"?: string | null,"board_id"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_date"?: string | null,"id"?: string,"position"?: number,"status"?: string,"title"?: string,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tasks_board_id_workspace_id_fkey"
+      columns: ["board_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "boards"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "tasks_workspace_id_assignee_id_fkey"
+      columns: ["workspace_id","assignee_id"]
+isOneToOne: false
+      referencedRelation: "workspace_members"
+      referencedColumns: ["workspace_id","user_id"]
+    }
                   ]
                 },"workspace_members": {
                   Row: {

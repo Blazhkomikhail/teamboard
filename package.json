@@ -10,7 +10,7 @@
     "type-check": "npx tsc --noEmit",
     "supastart": "npx supabase start",
     "supastop": "npx supabase stop",
-    "db:types": "npx supabase gen types typescript --local > lib/database.types.ts"
+    "db:types": "npx supabase gen types typescript > lib/database.types.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
