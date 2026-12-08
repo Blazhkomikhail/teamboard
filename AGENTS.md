@@ -58,6 +58,7 @@ Learning project: a small team SaaS (workspaces, boards, tasks) built with Next.
 - Next.js and Supabase APIs change: when unsure, check the current documentation instead of relying on memory.
 - Cache Components is enabled: any access to request data (`cookies()`, `headers()`, Supabase `createClient()` on the server) must happen inside a `<Suspense>` boundary. Run `npm run build` before pushing.
 - Every migration that creates a table must `revoke all` on it from `anon, authenticated` and then grant explicitly (column-level where needed). Local Supabase auto-grants privileges, the cloud project does not.
+- Components live in `components/<PascalCaseName>/<PascalCaseName>.tsx` with an `index.ts` re-export.
 
 ## Commands
 - `npm run dev`: start the app

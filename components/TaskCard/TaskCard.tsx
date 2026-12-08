@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { deleteTask, updateTask } from "@/app/w/[workspaceId]/b/[boardId]/actions";
+import { TaskAttachments } from "@/components/TaskAttachments";
 
 type Task = {
   id: string;
@@ -35,6 +36,7 @@ export function TaskCard({
   const [synced, setSynced] = useState(task);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [showFiles, setShowFiles] = useState(false);
 
   // Follow the server values whenever they actually change.
   if (
@@ -117,6 +119,15 @@ export function TaskCard({
           }}
         />
 
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setShowFiles((v) => !v)}
+        >
+          {showFiles ? "Hide files" : "Files"}
+        </Button>
+
         {canDelete && (
           <Button
             type="button"
@@ -141,6 +152,7 @@ export function TaskCard({
       </div>
 
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {showFiles && <TaskAttachments workspaceId={workspaceId} taskId={task.id} />}
     </li>
   );
 }
