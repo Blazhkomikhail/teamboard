@@ -8,6 +8,7 @@ import { CopyInviteLink } from "@/components/CopyInviteLink";
 import { createClient } from "@/lib/supabase/server";
 import { leaveWorkspace, removeMember, revokeInvitation } from "./actions";
 import { MemberRoleSelect } from "@/components/MemberRoleSelect";
+import { CreateBoardForm } from "@/components/CreateBoardForm";
 
 async function PendingInvitations({ workspaceId }: { workspaceId: string }) {
   const supabase = await createClient();
@@ -74,6 +75,12 @@ async function WorkspaceContent({ params }: { params: Promise<{ workspaceId: str
   const myRole = members?.find((m) => m.user_id === userId)?.role;
   const canInvite = myRole === "owner" || myRole === "admin";
 
+  const { data: boards } = await supabase
+  .from("boards")
+  .select("id, name")
+  .eq("workspace_id", workspaceId)
+  .order("created_at");
+
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <div>
@@ -82,6 +89,27 @@ async function WorkspaceContent({ params }: { params: Promise<{ workspaceId: str
           Plan: {workspace.plan} · your role: {myRole}
         </p>
       </div>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-medium">Boards</h2>
+        {boards?.length ? (
+          <ul className="flex flex-col gap-2">
+            {boards.map((b) => (
+              <li key={b.id}>
+                <Link
+                  href={`/w/${workspaceId}/b/${b.id}`}
+                  className="block rounded-lg border p-3 text-sm hover:bg-muted"
+                >
+                  {b.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">No boards yet.</p>
+        )}
+        {canInvite && <CreateBoardForm workspaceId={workspaceId} />}
+      </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-medium">Members ({members?.length ?? 0})</h2>

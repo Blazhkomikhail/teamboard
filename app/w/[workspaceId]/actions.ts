@@ -13,11 +13,6 @@ const inviteSchema = z.object({
   role: z.enum(["admin", "member"]),
 });
 
-const memberKeys = z.object({
-  workspaceId: z.string().uuid(),
-  userId: z.string().uuid(),
-});
-
 export async function createInvitation(
   _prev: FormState,
   formData: FormData,
@@ -54,6 +49,12 @@ export async function revokeInvitation(formData: FormData) {
 
   revalidatePath(`/w/${workspaceId}`);
 }
+
+
+const memberKeys = z.object({
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
+});
 
 export async function changeMemberRole(formData: FormData ): Promise<{ error?: string }> {
   const parsed = memberKeys
@@ -114,4 +115,41 @@ export async function leaveWorkspace(formData: FormData) {
     .eq("user_id", userId);
 
   redirect("/dashboard");
+}
+
+const boardSchema = z.object({
+  workspaceId: z.string().uuid(),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a board name")
+    .max(80, "Board name is too long"),
+});
+
+export async function createBoard(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const parsed = boardSchema.safeParse({
+    workspaceId: formData.get("workspaceId"),
+    name: formData.get("name"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { workspaceId, name } = parsed.data;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("boards")
+    .insert({ workspace_id: workspaceId, name })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    if (error?.code === "42501") {
+      return { error: "Only owners and admins can create boards" };
+    }
+    return { error: "Could not create the board" };
+  }
+
+  redirect(`/w/${workspaceId}/b/${data.id}`);
 }
