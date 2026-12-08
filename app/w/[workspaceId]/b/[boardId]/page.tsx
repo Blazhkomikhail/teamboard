@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { CreateTaskForm } from "@/components/CreateTaskForm";
+import { TaskCard } from "@/components/TaskCard";
 import { createClient } from "@/lib/supabase/server";
 
 const COLUMNS = [
@@ -23,7 +24,8 @@ async function BoardContent({ params }: { params: RouteParams }) {
 
   const supabase = await createClient();
   const { data: claimsData } = await supabase.auth.getClaims();
-  if (!claimsData?.claims) redirect("/login");
+  const userId = claimsData?.claims?.sub;
+  if (!userId) redirect("/login");
 
   const { data: board } = await supabase
     .from("boards")
@@ -33,12 +35,30 @@ async function BoardContent({ params }: { params: RouteParams }) {
     .maybeSingle();
   if (!board) notFound(); // missing, or hidden by RLS
 
-  const { data: tasks } = await supabase
-    .from("tasks")
-    .select("id, title, status, due_date")
-    .eq("board_id", boardId)
-    .order("position")
-    .order("created_at");
+  const [{ data: tasks }, { data: memberRows }] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select("id, title, status, due_date, assignee_id, created_by")
+      .eq("board_id", boardId)
+      .order("position")
+      .order("created_at"),
+    supabase
+      .from("workspace_members")
+      .select("user_id, role, profiles(display_name)")
+      .eq("workspace_id", workspaceId)
+      .order("created_at"),
+  ]);
+
+  
+  const members = (memberRows ?? []).map((m) => {
+    const profile = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
+    return {
+      userId: m.user_id,
+      name: profile?.display_name ?? "Unknown",
+    }
+  });
+  const myRole = memberRows?.find((m) => m.user_id === userId)?.role;
+  const isAdmin = myRole === "owner" || myRole === "admin";
 
   return (
     <div className="flex w-full max-w-5xl flex-col gap-6">
@@ -55,18 +75,23 @@ async function BoardContent({ params }: { params: RouteParams }) {
         {COLUMNS.map((col) => {
           const items = tasks?.filter((t) => t.status === col.value) ?? [];
           return (
-            <section key={col.value} className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3">
+            <section
+              key={col.value}
+              className="flex flex-col gap-2 rounded-lg bg-muted/40 p-3"
+            >
               <h2 className="text-sm font-medium">
                 {col.label} ({items.length})
               </h2>
               <ul className="flex flex-col gap-2">
                 {items.map((t) => (
-                  <li key={t.id} className="rounded-md border bg-background p-3 text-sm">
-                    <p>{t.title}</p>
-                    {t.due_date && (
-                      <p className="text-xs text-muted-foreground">Due {t.due_date}</p>
-                    )}
-                  </li>
+                  <TaskCard
+                    key={t.id}
+                    task={t}
+                    workspaceId={workspaceId}
+                    boardId={boardId}
+                    members={members}
+                    canDelete={isAdmin || t.created_by === userId}
+                  />
                 ))}
               </ul>
             </section>
