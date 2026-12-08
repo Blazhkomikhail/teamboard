@@ -1,31 +1,36 @@
 -- Manual RLS regression test: invitations, workspace-mate profiles,
--- member role changes and removals. LOCAL ONLY. Never run in the cloud.
+-- member role changes and removals, invitation hardening.
+-- LOCAL ONLY. Never run in the cloud.
 -- Everything is rolled back by the final exception.
 do $$
 declare
-  w   uuid;
-  o   uuid := gen_random_uuid();  -- owner
-  a   uuid := gen_random_uuid();  -- admin
-  a2  uuid := gen_random_uuid();  -- second admin
-  m   uuid := gen_random_uuid();  -- member
-  x   uuid := gen_random_uuid();  -- outsider
-  i   uuid := gen_random_uuid();  -- invitee
-  i2  uuid := gen_random_uuid();  -- invitee with expired invitation
-  tok uuid;
+  w    uuid;
+  o    uuid := gen_random_uuid();  -- owner
+  a    uuid := gen_random_uuid();  -- admin
+  a2   uuid := gen_random_uuid();  -- second admin
+  m    uuid := gen_random_uuid();  -- member
+  x    uuid := gen_random_uuid();  -- outsider
+  i    uuid := gen_random_uuid();  -- invitee
+  i2   uuid := gen_random_uuid();  -- invitee with expired invitation
+  nn   uuid := gen_random_uuid();  -- user without an email
+  uu   uuid := gen_random_uuid();  -- user with an unconfirmed email
+  d    uuid := gen_random_uuid();  -- invitee of a demoted admin
+  tok  uuid;
   tok2 uuid;
-  res uuid;
-  n   int;
+  res  uuid;
+  n    int;
   denied boolean;
+  msg  text;
 begin
   -- ---------- setup (as postgres) ----------
-  insert into auth.users (id, email, aud, role, raw_user_meta_data) values
-    (o,  'o@test.local',  'authenticated', 'authenticated', '{}'),
-    (a,  'a@test.local',  'authenticated', 'authenticated', '{}'),
-    (a2, 'a2@test.local', 'authenticated', 'authenticated', '{}'),
-    (m,  'm@test.local',  'authenticated', 'authenticated', '{}'),
-    (x,  'x@test.local',  'authenticated', 'authenticated', '{}'),
-    (i,  'i@test.local',  'authenticated', 'authenticated', '{}'),
-    (i2, 'i2@test.local', 'authenticated', 'authenticated', '{}');
+  insert into auth.users (id, email, email_confirmed_at, aud, role, raw_user_meta_data) values
+    (o,  'o@test.local',  now(), 'authenticated', 'authenticated', '{}'),
+    (a,  'a@test.local',  now(), 'authenticated', 'authenticated', '{}'),
+    (a2, 'a2@test.local', now(), 'authenticated', 'authenticated', '{}'),
+    (m,  'm@test.local',  now(), 'authenticated', 'authenticated', '{}'),
+    (x,  'x@test.local',  now(), 'authenticated', 'authenticated', '{}'),
+    (i,  'i@test.local',  now(), 'authenticated', 'authenticated', '{}'),
+    (i2, 'i2@test.local', now(), 'authenticated', 'authenticated', '{}');
 
   perform set_config('request.jwt.claims', json_build_object('sub', o, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -43,20 +48,20 @@ begin
   denied := false;
   begin
     insert into public.invitations (workspace_id, email, role) values (w, 'z@test.local', 'admin');
-  exception when others then denied := true; end;
+  exception when insufficient_privilege then denied := true; end;
   if not denied then raise exception 'FAIL 1: admin invited another admin'; end if;
 
   denied := false;
   begin
     insert into public.invitations (workspace_id, email, role) values (w, 'i@test.local', 'member');
-  exception when others then denied := true; end;
+  exception when unique_violation then denied := true; end;
   if not denied then raise exception 'FAIL 2: duplicate pending invitation allowed'; end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', m, 'role', 'authenticated')::text, true);
   denied := false;
   begin
     insert into public.invitations (workspace_id, email, role) values (w, 'y@test.local', 'member');
-  exception when others then denied := true; end;
+  exception when insufficient_privilege then denied := true; end;
   if not denied then raise exception 'FAIL 3: plain member created an invitation'; end if;
 
   -- ---------- invitations: reading ----------
@@ -80,7 +85,7 @@ begin
   denied := false;
   begin
     perform public.accept_invitation(tok);
-  exception when others then denied := true; end;
+  exception when raise_exception then denied := true; end;
   if not denied then raise exception 'FAIL 7: wrong email accepted an invitation'; end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', i, 'role', 'authenticated')::text, true);
@@ -94,7 +99,7 @@ begin
   denied := false;
   begin
     perform public.accept_invitation(tok);
-  exception when others then denied := true; end;
+  exception when raise_exception then denied := true; end;
   if not denied then raise exception 'FAIL 10: invitation accepted twice'; end if;
   reset role;
 
@@ -111,7 +116,7 @@ begin
   denied := false;
   begin
     perform public.accept_invitation(tok2);
-  exception when others then denied := true; end;
+  exception when raise_exception then denied := true; end;
   if not denied then raise exception 'FAIL 12: expired invitation was accepted'; end if;
 
   -- ---------- profiles of workspace mates ----------
@@ -139,7 +144,7 @@ begin
   denied := false;
   begin
     update public.workspace_members set role = 'owner' where workspace_id = w and user_id = m;
-  exception when others then denied := true; end;
+  exception when insufficient_privilege then denied := true; end;
   if not denied then raise exception 'FAIL 18: owner promoted someone to owner'; end if;
 
   update public.workspace_members set role = 'member' where workspace_id = w and user_id = o;
@@ -184,6 +189,92 @@ begin
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'FAIL 26: member could not leave'; end if;
 
+  -- ---------- hardening checks ----------
   reset role;
+
+  insert into auth.users (id, email, email_confirmed_at, aud, role, raw_user_meta_data) values
+    (nn, null,           now(), 'authenticated', 'authenticated', '{}'),
+    (uu, 'u@test.local', null,  'authenticated', 'authenticated', '{}'),
+    (d,  'd@test.local', now(), 'authenticated', 'authenticated', '{}');
+
+  -- 27: user without an email cannot accept
+  insert into public.invitations (workspace_id, email, role, invited_by)
+    values (w, 'n@test.local', 'member', o);
+  select token into tok from public.invitations where email = 'n@test.local';
+  perform set_config('request.jwt.claims', json_build_object('sub', nn, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  msg := null;
+  begin
+    perform public.accept_invitation(tok);
+  exception when raise_exception then msg := sqlerrm; end;
+  if msg is distinct from 'a confirmed email is required' then
+    raise exception 'FAIL 27: null-email user was not rejected (got %)', msg;
+  end if;
+  reset role;
+
+  -- 28: user with an unconfirmed email cannot accept
+  insert into public.invitations (workspace_id, email, role, invited_by)
+    values (w, 'u@test.local', 'member', o);
+  select token into tok from public.invitations where email = 'u@test.local';
+  perform set_config('request.jwt.claims', json_build_object('sub', uu, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  msg := null;
+  begin
+    perform public.accept_invitation(tok);
+  exception when raise_exception then msg := sqlerrm; end;
+  if msg is distinct from 'a confirmed email is required' then
+    raise exception 'FAIL 28: unconfirmed user was not rejected (got %)', msg;
+  end if;
+  reset role;
+
+  -- 29: invitation issued by an admin who was later demoted is dead
+  insert into public.invitations (workspace_id, email, role, invited_by)
+    values (w, 'd@test.local', 'member', a);
+  select token into tok from public.invitations where email = 'd@test.local';
+  update public.workspace_members set role = 'member' where workspace_id = w and user_id = a;
+  perform set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  msg := null;
+  begin
+    perform public.accept_invitation(tok);
+  exception when raise_exception then msg := sqlerrm; end;
+  if msg is distinct from 'invitation not found or expired' then
+    raise exception 'FAIL 29: demoted inviter invitation still works (got %)', msg;
+  end if;
+  reset role;
+  update public.workspace_members set role = 'admin' where workspace_id = w and user_id = a;
+
+  -- 30: admins cannot see or revoke the owner's admin invitations
+  insert into public.invitations (workspace_id, email, role, invited_by)
+    values (w, 'e@test.local', 'admin', o);
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from public.invitations where email = 'e@test.local';
+  if n <> 0 then raise exception 'FAIL 30a: admin can read an admin invitation'; end if;
+  delete from public.invitations where email = 'e@test.local';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL 30b: admin revoked an admin invitation'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', o, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.invitations where email = 'e@test.local';
+  if n <> 1 then raise exception 'FAIL 30c: owner cannot read an admin invitation'; end if;
+  reset role;
+
+  -- 31: removing a member deletes their pending invitations
+  insert into public.invitations (workspace_id, email, role, invited_by)
+    values (w, 'm@test.local', 'member', o);
+  perform set_config('request.jwt.claims', json_build_object('sub', o, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  delete from public.workspace_members where workspace_id = w and user_id = m;
+  reset role;
+  select count(*) into n from public.invitations
+    where email = 'm@test.local' and accepted_at is null;
+  if n <> 0 then raise exception 'FAIL 31: pending invitation survived member removal'; end if;
+
+  -- 32: an expired invitation does not block re-inviting the same email
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into public.invitations (workspace_id, email, role) values (w, 'i2@test.local', 'member');
+  reset role;
+
   raise exception 'OK: all invitation/RLS checks passed (changes rolled back)';
 end $$;
