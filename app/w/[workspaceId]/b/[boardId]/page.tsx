@@ -5,6 +5,7 @@ import { z } from "zod";
 import { CreateTaskForm } from "@/components/CreateTaskForm";
 import { TaskCard } from "@/components/TaskCard";
 import { createClient } from "@/lib/supabase/server";
+import { BoardRealtime } from "@/components/BoardRealtime"
 
 const COLUMNS = [
   { value: "todo", label: "To do" },
@@ -59,9 +60,12 @@ async function BoardContent({ params }: { params: RouteParams }) {
   });
   const myRole = memberRows?.find((m) => m.user_id === userId)?.role;
   const isAdmin = myRole === "owner" || myRole === "admin";
+  const taskIds = (tasks ?? []).map((t) => t.id);
 
   return (
     <div className="flex w-full max-w-5xl flex-col gap-6">
+      <BoardRealtime boardId={boardId} taskIds={taskIds} />
+
       <div className="flex flex-col gap-1">
         <Link href={`/w/${workspaceId}`} className="text-sm underline">
           ← Workspace
