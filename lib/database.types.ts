@@ -77,6 +77,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"stripe_events": {
+                  Row: {
+                    "id": string,"processed_at": string,"type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id": string,"processed_at"?: string,"type": string
+                  }
+                  Update: {
+                    "id"?: string,"processed_at"?: string,"type"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"tasks": {
                   Row: {
                     "assignee_id": string | null,"board_id": string,"created_at": string,"created_by": string | null,"description": string,"due_date": string | null,"id": string,"position": number,"status": string,"title": string,"updated_at": string,"workspace_id": string
@@ -101,6 +115,26 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "workspace_members"
       referencedColumns: ["workspace_id","user_id"]
+    }
+                  ]
+                },"workspace_billing": {
+                  Row: {
+                    "current_period_end": string | null,"status": string | null,"stripe_customer_id": string,"stripe_subscription_id": string | null,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "current_period_end"?: string | null,"status"?: string | null,"stripe_customer_id": string,"stripe_subscription_id"?: string | null,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "current_period_end"?: string | null,"status"?: string | null,"stripe_customer_id"?: string,"stripe_subscription_id"?: string | null,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_billing_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
     }
                   ]
                 },"workspace_members": {
@@ -163,6 +197,9 @@ isOneToOne: false
                            },
 "shares_workspace_with":
 { Args: { "_user_id": string }; Returns: boolean
+                           },
+"workspace_board_limit_ok":
+{ Args: { "_workspace_id": string }; Returns: boolean
                            }
           }
           Enums: {
