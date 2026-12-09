@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,8 @@ import { createClient } from "@/lib/supabase/server";
 import { leaveWorkspace, removeMember, revokeInvitation } from "./actions";
 import { MemberRoleSelect } from "@/components/MemberRoleSelect";
 import { CreateBoardForm } from "@/components/CreateBoardForm";
+import { BillingButton } from "@/components/BillingButton";
+import { openBillingPortal, startCheckout } from "./billing/actions";
 
 async function PendingInvitations({ workspaceId }: { workspaceId: string }) {
   const supabase = await createClient();
@@ -51,6 +54,7 @@ async function PendingInvitations({ workspaceId }: { workspaceId: string }) {
 }
 
 async function WorkspaceContent({ params }: { params: Promise<{ workspaceId: string }> }) {
+  await connection();
   const { workspaceId } = await params;
   if (!z.string().uuid().safeParse(workspaceId).success) notFound();
 
@@ -81,6 +85,16 @@ async function WorkspaceContent({ params }: { params: Promise<{ workspaceId: str
   .eq("workspace_id", workspaceId)
   .order("created_at");
 
+  const isOwner = myRole === "owner";
+  const boardLimitReached = workspace.plan === "free" && (boards?.length ?? 0) >= 3;
+  const { data: billing } = isOwner
+    ? await supabase
+        .from("workspace_billing")
+        .select("status, current_period_end")
+        .eq("workspace_id", workspaceId)
+        .maybeSingle()
+    : { data: null };
+
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <div>
@@ -108,8 +122,50 @@ async function WorkspaceContent({ params }: { params: Promise<{ workspaceId: str
         ) : (
           <p className="text-sm text-muted-foreground">No boards yet.</p>
         )}
-        {canInvite && <CreateBoardForm workspaceId={workspaceId} />}
+        {canInvite && !boardLimitReached && <CreateBoardForm workspaceId={workspaceId} />}
+        {canInvite && boardLimitReached && (
+          <p className="text-sm text-muted-foreground">
+            Free plan limit reached (3 boards).{" "}
+            {isOwner
+              ? "Upgrade to Pro for unlimited boards."
+              : "Ask the workspace owner to upgrade."}
+          </p>
+        )}
       </section>
+
+      {isOwner && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Billing</h2>
+          <p className="text-sm text-muted-foreground">
+            {workspace.plan === "pro"
+              ? `Pro plan${billing?.status ? ` · ${billing.status}` : ""}${
+                  billing?.current_period_end
+                    ? ` · current period ends ${billing.current_period_end.slice(0, 10)}`
+                    : ""
+                }`
+              : "Free plan: up to 3 boards."}
+          </p>
+          <div className="flex gap-2">
+            {workspace.plan === "free" && (
+              <BillingButton
+                action={startCheckout}
+                workspaceId={workspaceId}
+                label="Upgrade to Pro"
+                pendingLabel="Redirecting..."
+              />
+            )}
+            {billing && (
+              <BillingButton
+                action={openBillingPortal}
+                workspaceId={workspaceId}
+                label="Manage billing"
+                pendingLabel="Opening..."
+                variant="outline"
+              />
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-medium">Members ({members?.length ?? 0})</h2>

@@ -146,7 +146,7 @@ export async function createBoard(
 
   if (error || !data) {
     if (error?.code === "42501") {
-      return { error: "Only owners and admins can create boards" };
+      return { error: "You can't create boards here (admins only, and the Free plan allows 3 boards)" };
     }
     return { error: "Could not create the board" };
   }

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
@@ -16,6 +17,8 @@ const COLUMNS = [
 type RouteParams = Promise<{ workspaceId: string; boardId: string }>;
 
 async function BoardContent({ params }: { params: RouteParams }) {
+  await connection();
+  
   const raw = await params;
   const ids = z
     .object({ workspaceId: z.string().uuid(), boardId: z.string().uuid() })
