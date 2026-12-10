@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "type-check": "npx tsc --noEmit",
+    "type-check": "next typegen && tsc --noEmit",
     "supastart": "npx supabase start",
     "supastop": "npx supabase stop",
     "db:types": "npx supabase gen types typescript > lib/database.types.ts"
