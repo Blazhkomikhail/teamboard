@@ -49,3 +49,40 @@ jobs:
 
       - name: Build
         run: npm run build
+
+    rls-tests:
+    name: RLS tests (local Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase
+        # Applies every migration from supabase/migrations
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit
+
+      - name: Run RLS tests
+        run: |
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          fail=0
+          for f in supabase/manual-tests/*.sql; do
+            echo "=== $f"
+            out=$(psql "$DB_URL" -f "$f" 2>&1) || true
+            echo "$out"
+            if echo "$out" | grep -qE "ERROR:.*OK: " && ! echo "$out" | grep -q "FAIL"; then
+              echo "PASS: $f"
+            else
+              echo "FAILED: $f"
+              fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Stop Supabase
+        if: always()
+        run: supabase stop --no-backup
