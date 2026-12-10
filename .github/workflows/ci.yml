@@ -50,7 +50,7 @@ jobs:
       - name: Build
         run: npm run build
 
-    rls-tests:
+  rls-tests:
     name: RLS tests (local Supabase)
     runs-on: ubuntu-latest
     timeout-minutes: 15
