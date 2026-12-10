@@ -7,8 +7,27 @@ declare
 begin
   select id into u1 from public.profiles where display_name = 'test1';
   select id into u2 from public.profiles where display_name = 'test2';
-  if u1 is null or u2 is null then
-    raise exception 'FAIL: test users not found';
+
+  -- CI starts with an empty database: create the test users when missing.
+  -- Everything is rolled back at the end of the test.
+  if u1 is null then
+    u1 := gen_random_uuid();
+    insert into auth.users (id, aud, role, email, email_confirmed_at,
+                            raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+    values (u1, 'authenticated', 'authenticated', 'rls-test1@example.com', now(),
+            '{}'::jsonb, '{}'::jsonb, now(), now());
+    insert into public.profiles (id, display_name) values (u1, 'test1')
+    on conflict (id) do update set display_name = 'test1';
+  end if;
+
+  if u2 is null then
+    u2 := gen_random_uuid();
+    insert into auth.users (id, aud, role, email, email_confirmed_at,
+                            raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+    values (u2, 'authenticated', 'authenticated', 'rls-test2@example.com', now(),
+            '{}'::jsonb, '{}'::jsonb, now(), now());
+    insert into public.profiles (id, display_name) values (u2, 'test2')
+    on conflict (id) do update set display_name = 'test2';
   end if;
 
   -- 1. test1 creates a workspace and sees it
