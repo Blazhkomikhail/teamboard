@@ -13,8 +13,12 @@
     "db:types": "npx supabase gen types typescript > lib/database.types.ts"
   },
   "dependencies": {
+    "@ai-sdk/provider": "^4.0.43",
+    "@ai-sdk/react": "^4.0.212",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "agents": "^0.37.1",
+    "ai": "^7.1.16",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.87.0",
