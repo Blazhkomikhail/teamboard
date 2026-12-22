@@ -7,6 +7,7 @@ import { CreateTaskForm } from "@/components/CreateTaskForm";
 import { TaskCard } from "@/components/TaskCard";
 import { createClient } from "@/lib/supabase/server";
 import { BoardRealtime } from "@/components/BoardRealtime"
+import { BoardAssistant } from "@/components/BoardAssistant";
 
 const COLUMNS = [
   { value: "todo", label: "To do" },
@@ -66,7 +67,7 @@ async function BoardContent({ params }: { params: RouteParams }) {
   const taskIds = (tasks ?? []).map((t) => t.id);
 
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
+    <div className="flex w-full h-full grow max-w-5xl flex-col gap-6">
       <BoardRealtime boardId={boardId} taskIds={taskIds} />
 
       <div className="flex flex-col gap-1">
@@ -78,7 +79,7 @@ async function BoardContent({ params }: { params: RouteParams }) {
 
       <CreateTaskForm workspaceId={workspaceId} boardId={boardId} />
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grow gap-4 md:grid-cols-3">
         {COLUMNS.map((col) => {
           const items = tasks?.filter((t) => t.status === col.value) ?? [];
           return (
@@ -105,6 +106,11 @@ async function BoardContent({ params }: { params: RouteParams }) {
           );
         })}
       </div>
+
+      <BoardAssistant
+        boardId={boardId}
+        tasks={(tasks ?? []).map((t) => ({ id: t.id, title: t.title }))}
+      />
     </div>
   );
 }

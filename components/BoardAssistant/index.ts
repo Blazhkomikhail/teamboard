@@ -1,0 +1,1 @@
+export { BoardAssistant } from "./BoardAssistant";
