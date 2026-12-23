@@ -34,6 +34,18 @@ const TOOL_LABELS: Record<string, string> = {
   "tool-deleteTask": "Deleting the task...",
 };
 
+function friendlyError(error: Error | undefined): string | null {
+  if (!error) return null;
+  try {
+    const code = (JSON.parse(error.message) as { error?: string }).error;
+    if (code === "limit_reached") return "Daily AI limit reached. Try again tomorrow.";
+    if (code === "assistant_disabled") return "The assistant is temporarily unavailable.";
+  } catch {
+    // not JSON: fall through to the generic message
+  }
+  return "Something went wrong. Please try again.";
+}
+
 export function BoardAssistant({
   boardId,
   tasks,
@@ -181,11 +193,7 @@ export function BoardAssistant({
           </div>
         ))}
         {busy && <p className="text-sm text-muted-foreground">{activity}</p>}
-        {error && (
-          <p className="text-sm text-red-600">
-            The assistant could not answer. Please try again.
-          </p>
-        )}
+        {error && <p className="text-red-600">{friendlyError(error)}</p>}
       </div>
 
       <form onSubmit={onSubmit} className="flex gap-2">

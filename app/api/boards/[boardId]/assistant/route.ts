@@ -35,6 +35,10 @@ export async function POST(
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (process.env.ASSISTANT_ENABLED === "false") {
+    return Response.json({ error: "assistant_disabled" }, { status: 503 });
+  }
+
   // RLS: the board is visible only to workspace members. workspace_id comes
   // from the database, never from the request body.
   const { data: board } = await supabase
@@ -88,6 +92,22 @@ export async function POST(
     userText,
   });
   const startedAt = Date.now();
+
+  const configuredLimit = Number(process.env.ASSISTANT_DAILY_LIMIT);
+  const dailyLimit =
+    Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 40;
+
+  const { data: quota, error: quotaError } = await supabase.rpc(
+    "consume_assistant_quota",
+    { p_limit: dailyLimit },
+  );
+  if (quotaError) {
+    console.error("[assistant] quota check failed:", quotaError.message);
+    return Response.json({ error: "quota_unavailable" }, { status: 503 });
+  }
+  if (!quota?.[0]?.allowed) {
+    return Response.json({ error: "limit_reached" }, { status: 429 });
+  }
 
   const result = streamText({
     model,
