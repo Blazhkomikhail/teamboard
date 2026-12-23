@@ -1,12 +1,26 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
 import { Button } from "@/components/ui/button";
+import { useSpeechRecognition, type SpeechLang } from "./useSpeechRecognition";
+
+// After testing speech quality, flip this to true to send voice commands
+// right after they are recognized. The checkbox in the UI still lets users
+// change it for the current visit.
+const AUTO_SEND_DEFAULT = false;
+const MAX_INPUT_LENGTH = 500;
+const SILENCE_BEFORE_SEND_MS = 2500;
+
+const SPEECH_LANGUAGES: { value: SpeechLang; label: string }[] = [
+  { value: "en-US", label: "English" },
+  { value: "ru-RU", label: "Русский" },
+  { value: "uk-UA", label: "Українська" },
+];
 
 type TaskRef = { id: string; title: string };
 
@@ -54,6 +68,8 @@ export function BoardAssistant({
   tasks: TaskRef[];
 }) {
   const [input, setInput] = useState("");
+  const [speechLang, setSpeechLang] = useState<SpeechLang>("en-US");
+  const [autoSend, setAutoSend] = useState(AUTO_SEND_DEFAULT);
 
   const transport = useMemo(
     () =>
@@ -82,14 +98,15 @@ export function BoardAssistant({
     },
   });
 
-  const titleOf = (id: unknown) =>
-    tasks.find((t) => t.id === id)?.title ?? "a task";
+  const titleOf = (id: unknown) => tasks.find((t) => t.id === id)?.title ?? "a task";
 
   const busy = status === "submitted" || status === "streaming";
   const current = messages.at(-1)?.role === "assistant" ? messages.at(-1) : undefined;
-  const toolParts = (current?.parts ?? []).filter((p) => p.type.startsWith("tool-") ) as unknown as ToolPart[];
+  const toolParts = (current?.parts ?? []).filter((p) =>
+    p.type.startsWith("tool-"),
+  ) as unknown as ToolPart[];
   const lastTool = toolParts.at(-1);
-  
+
   const activity = !lastTool
     ? "Thinking..."
     : lastTool.state === "output-available" || lastTool.state === "output-denied"
@@ -98,6 +115,35 @@ export function BoardAssistant({
   const hasPendingApproval = messages.some((m) =>
     m.parts.some((p) => isToolPart(p) && p.state === "approval-requested"),
   );
+
+  // Sends a message if the assistant is free. Returns false when it could not.
+  function submit(text: string): boolean {
+    const value = text.trim().slice(0, MAX_INPUT_LENGTH);
+    if (!value || busy || hasPendingApproval) return false;
+    sendMessage({ text: value });
+    setInput("");
+    return true;
+  }
+
+    const speech = useSpeechRecognition({
+    lang: speechLang,
+    onText: (text) => setInput(text.slice(0, MAX_INPUT_LENGTH)),
+  });
+  const { reset: resetSpeech } = speech;
+
+  // Voice auto-send: send after the user has been silent long enough.
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+
+  useEffect(() => {
+    if (!autoSend || !speech.listening || !input.trim() || busy || hasPendingApproval) return;
+    const timer = setTimeout(() => {
+      if (submitRef.current(input)) resetSpeech();
+    }, SILENCE_BEFORE_SEND_MS);
+    return () => clearTimeout(timer);
+  }, [autoSend, speech.listening, input, busy, hasPendingApproval, resetSpeech]);
 
   function describeApproval(part: ToolPart) {
     const data = part.input ?? {};
@@ -121,11 +167,11 @@ export function BoardAssistant({
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const text = input.trim();
-    if (!text || busy || hasPendingApproval) return;
-    sendMessage({ text });
-    setInput("");
+    if (speech.listening) speech.cancel();
+    submit(input);
   }
+
+  const inputDisabled = hasPendingApproval;
 
   return (
     <section className="flex flex-col gap-3 rounded-xl border p-4">
@@ -210,15 +256,63 @@ export function BoardAssistant({
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={hasPendingApproval ? "Confirm or cancel first" : "Ask the assistant..."}
-          disabled={hasPendingApproval}
-          maxLength={500}
+          placeholder={
+            hasPendingApproval
+              ? "Confirm or cancel first"
+              : speech.listening
+                ? "Listening..."
+                : "Ask the assistant..."
+          }
+          disabled={inputDisabled}
+          maxLength={MAX_INPUT_LENGTH}
           className="flex-1 rounded-lg border px-3 py-2 text-sm"
         />
+        {speech.supported && (
+          <Button
+            type="button"
+            variant={speech.listening ? "default" : "outline"}
+            disabled={!speech.listening && (busy || inputDisabled)}
+            aria-pressed={speech.listening}
+            aria-label={speech.listening ? "Stop voice input" : "Start voice input"}
+            onClick={speech.listening ? speech.stop : speech.start}
+          >
+            {speech.listening ? "Stop" : "Voice"}
+          </Button>
+        )}
         <Button type="submit" disabled={busy || hasPendingApproval || !input.trim()}>
           Send
         </Button>
       </form>
+
+      {speech.supported && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+          <label className="flex items-center gap-2">
+            Language
+            <select
+              value={speechLang}
+              onChange={(e) => setSpeechLang(e.target.value as SpeechLang)}
+              disabled={speech.listening}
+              className="rounded-md border bg-background px-2 py-1 text-foreground"
+            >
+              {SPEECH_LANGUAGES.map((lang) => (
+                <option key={lang.value} value={lang.value}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={autoSend}
+              onChange={(e) => setAutoSend(e.target.checked)}
+            />
+            Send automatically after speaking
+          </label>
+          <span>Voice input uses your browser&apos;s speech service.</span>
+        </div>
+      )}
+      {speech.error && <p className="text-sm text-red-600">{speech.error}</p>}
     </section>
   );
 }
