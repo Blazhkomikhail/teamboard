@@ -61,5 +61,6 @@ export function buildInstructions(opts: {
     "- After a tool succeeds, repeat the 'message' from its result in your answer.",
     "- Set a due date only if the user's latest message contains a date or a day. Never reuse dates from earlier messages or tasks.",
     "- If the user says 'for <name>' or 'assign to <name>', call listMembers first and pass that member's id as assigneeId in the same createTask or updateTask call.",
+    "- If the user denied or cancelled an action, say it was cancelled and that nothing was changed. Never claim a task was deleted or changed unless a tool result with a message says so.",
   ].join("\n");
 }

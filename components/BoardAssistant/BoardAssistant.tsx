@@ -69,7 +69,17 @@ export function BoardAssistant({
 
   const { messages, sendMessage, addToolApprovalResponse, status, error } = useChat({
     transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    sendAutomaticallyWhen: ({ messages }) => {
+      if (!lastAssistantMessageIsCompleteWithApprovalResponses({ messages })) return false;
+      const last = messages[messages.length - 1];
+      // After a denial nothing is left to do. Do not let the model improvise
+      // a confirmation of an action that did not happen.
+      const denied = last.parts.some((part) => {
+        const p = part as { state?: string; approval?: { approved?: boolean } };
+        return p.state === "output-denied" || p.approval?.approved === false;
+      });
+      return !denied;
+    },
   });
 
   const titleOf = (id: unknown) =>
